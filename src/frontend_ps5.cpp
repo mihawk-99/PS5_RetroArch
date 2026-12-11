@@ -23,6 +23,7 @@ extern "C" int ps5_webui_settings_fold(const char *webui, const char *config);
 namespace
 {
 constexpr const char *saved_config = "/app0/config/retroarch.cfg";
+constexpr const char *thumbnails_directory = "/app0/thumbnails";
 
 // The top of the file browser, Load Content included (patches/series, 0097):
 // INTERNAL, the title's own folder, then the USB and extended storage drives
@@ -140,7 +141,8 @@ void initialize(void *)
     const char *directories[] = {"/app0/config",    "/app0/cores",         "/app0/content",
                                  "/app0/system",    "/app0/savefiles",     "/app0/savestates",
                                  "/app0/playlists", "/app0/system/Saturn", "/app0/shaders",
-                                 "/app0/filters",   "/app0/overlays",      "/app0/config/remaps"};
+                                 "/app0/filters",   "/app0/overlays",      "/app0/config/remaps",
+                                 thumbnails_directory};
     for (const char *path : directories)
     {
         if (mkdir(path, 0777) != 0 && errno != EEXIST)
@@ -212,7 +214,7 @@ void initialize(void *)
     set_directory(DEFAULT_DIR_REMAP, "/app0/config/remaps");
     /* RetroArch's own thumbnails; the scraper's media, shared by every frontend, is
      * /app0/library, which the lookup asks first (patch 0114). */
-    set_directory(DEFAULT_DIR_THUMBNAILS, "/app0/thumbnails");
+    set_directory(DEFAULT_DIR_THUMBNAILS, thumbnails_directory);
     set_directory(DEFAULT_DIR_LOGS, "/app0");
     std::fprintf(stderr, "frontend ps5: config=%s browser=/app0 cores=/app0/cores\n", saved_config);
     // Startup summary: what this sandbox exposes, roots and mount names only;
