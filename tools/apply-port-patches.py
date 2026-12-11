@@ -5452,6 +5452,18 @@ EDITS += [
      "patches/series, 0144: never diff an incomplete local file list"),
 ]
 
+# The HTTP client can allocate exactly len bytes. Log the error body without
+# writing a terminator into its buffer or assuming the body is a C string.
+EDITS += [
+    ("network/cloud_sync/webdav.c",
+     '        data->data[data->len] = 0;\n'
+     '        RARCH_WARN("%s\\n", data->data);\n',
+     '        /* PS5 Cloud Sync: do not modify the HTTP response buffer. */\n'
+     '        int length = data->len > 1024 ? 1024 : (int)data->len;\n'
+     '        RARCH_WARN("%.*s\\n", length, (const char *)data->data);\n',
+     "PS5 Cloud Sync: do not modify the HTTP response buffer"),
+]
+
 # A core slower than real time (patches/series, 0137): its frames are far apart on the clock,
 # but each call hands one over, so the clock's gap (0121) planned groups of calls that never
 # came; only their first pictures (t 0.25, 0.5) showed, never the real frame: a doubled image.
