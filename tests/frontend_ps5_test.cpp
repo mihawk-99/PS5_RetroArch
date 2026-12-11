@@ -11,6 +11,7 @@ namespace
 std::string fixture;
 std::vector<std::string> root_paths;
 std::vector<std::string> root_names;
+bool romm_enabled = false;
 // Drive slots that hold a mounted drive: their stat reports another device.
 std::vector<std::string> mounted;
 std::string physical(const char *path)
@@ -29,6 +30,11 @@ std::string read(const std::string &path)
 } // namespace
 extern "C"
 {
+    bool ps5_romm_configured(void)
+    {
+        return romm_enabled;
+    }
+
     struct defaults g_defaults{};
     FILE *__real_fopen(const char *, const char *);
     int __real_stat(const char *, struct stat *);
@@ -218,6 +224,18 @@ int main(int argc, char **argv)
     root_names.clear();
     list = {};
     assert(frontend_ctx_ps5.parse_drive_list(&list, true) == 0);
+    assert((root_names == std::vector<std::string>{"INTERNAL", "USB 0"}));
+    romm_enabled = true;
+    root_paths.clear();
+    root_names.clear();
+    list = {};
+    assert(frontend_ctx_ps5.parse_drive_list(&list, true) == 0);
+    assert((root_names == std::vector<std::string>{"INTERNAL", "USB 0", "RomM"}));
+    assert(root_paths.back() == PS5_ROMM_ROOT);
+    root_paths.clear();
+    root_names.clear();
+    list = {};
+    assert(frontend_ctx_ps5.parse_drive_list(&list, false) == 0);
     assert((root_names == std::vector<std::string>{"INTERNAL", "USB 0"}));
     frontend_ctx_ps5.init(nullptr); // the startup summary walks every root
     std::puts("frontend_ps5: config seed/preservation, directories, argv, the INTERNAL and "

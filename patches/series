@@ -307,3 +307,7 @@
 0142  SMB: DOSBox Pure gets the local copy of a file from the share too (tasks/task_content.c). It asks for the VFS interface, which told RetroArch it reads through the VFS, and opens its content with fopen on this console: a DOS game's zip on the share was "Unable to open ZIP file: smb://..." (issue 76).
 
 0143  RetroAchievements: the achievement unlock sound is on by default (configuration.c: cheevos_unlock_sound_enable), now that assets/sounds/unlock.ogg ships; a config saved before, which could only hold "false", is turned on once (src/frontend_ps5.cpp, config/unlock-sound-default.done), as graphics widgets were.
+
+0145  The Cloud Sync notification shows the local and server entries compared and the latest file queued for transfer.
+
+0146  The RomM browser uses the account entered for HTTPS WebDAV Cloud Sync. It lists the ROM library through PROPFIND and downloads a selected file to the PS5 before loading it. Closing content removes its private cache file and folder.

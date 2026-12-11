@@ -232,6 +232,24 @@ usually `/data/homebrew/PPSA99169/`.
 | `overlays/` | Standard overlay artwork and configurations |
 | `radv-shader-cache/` | Reusable compiled graphics pipelines |
 
+### Play from RomM
+
+Configure your RomM username and password in **Settings → Saving → Cloud Sync**
+with the WebDAV backend and the HTTPS URL ending in `/api/sync/retroarch/`.
+**Load Content → RomM** then shows the platforms and ROMs your account can read.
+Pick the core first for an archive that the frontend cannot match by extension.
+RetroArch downloads the selected game to local storage and starts it once the
+download completes. Large files require byte-range support from RomM and its
+reverse proxy. Use a self-contained disc image for games that need multiple files.
+
+The game copy lives in `romm-cache/` and is removed on **Close Content** or a
+normal RetroArch quit. A forced close can leave a copy in that folder. In-game
+saves and save states use your regular RetroArch directories.
+
+The Cloud Sync notification shows how many file entries RetroArch has compared
+and the latest file it queued to upload or download. The percentage tracks file
+entries. `retroarch.log` also records the result of each transfer.
+
 **Saturn setup:** place your own BIOS dump, `mpr-17933.bin` (US/Europe) or
 `sega_101.bin` (Japan), in `system/Saturn/`. Keep a disc’s `.cue` and all referenced tracks together,
 then load the `.cue`. The default system path is routed to the Saturn folder;
