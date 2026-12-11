@@ -5374,6 +5374,274 @@ EDITS += [
      'patches/series, 0143: the unlock sound is on unless the user turns it off'),
 ]
 
+# RomM keeps the existing HTTP client's normal behavior for other callers.
+ROMM_HTTP = "patches/series, 0146"
+HTTP_SOURCE = "libretro-common/net/net_http.c"
+HTTP_HEADER = "libretro-common/include/net/net_http.h"
+EDITS += [
+    (HTTP_HEADER,
+     "struct http_t *net_http_new(struct http_connection_t *conn);\n",
+     "struct http_t *net_http_new(struct http_connection_t *conn);\n"
+     "\n/* " + ROMM_HTTP + ": caller-managed redirects and a bounded response. */\n"
+     "void net_http_bound_response(struct http_t *state, size_t limit);\n"
+     "const char *net_http_response_header(struct http_t *state, const char *name);\n",
+     ROMM_HTTP + ": caller-managed redirects"),
+    (HTTP_SOURCE,
+     "struct http_t\n{\n   bool err;\n",
+     "struct http_t\n{\n   bool err;\n"
+     "   size_t response_limit; /* " + ROMM_HTTP + ": bounded clients own redirects. */\n",
+     ROMM_HTTP + ": bounded clients own redirects"),
+    (HTTP_SOURCE,
+     "static void net_http_resolve(void *data)\n",
+     "/* " + ROMM_HTTP + ": a bounded response is owned by the handle. */\n"
+     "void net_http_bound_response(struct http_t *state, size_t limit)\n"
+     "{\n"
+     "   state->response_limit = limit;\n"
+     "   if (!state->response.data || !state->response.headers)\n"
+     "      state->err = true;\n"
+     "}\n\n"
+     "const char *net_http_response_header(struct http_t *state, const char *name)\n"
+     "{\n"
+     "   struct string_list *headers = state->response.headers;\n"
+     "   size_t i, length = strlen(name);\n"
+     "   for (i = 0; headers && i < headers->size; ++i)\n"
+     "   {\n"
+     "      const char *value = headers->elems[i].data;\n"
+     "      if (strncasecmp(value, name, length) == 0 && value[length] == ':')\n"
+     "      {\n"
+     "         value += length + 1;\n"
+     "         while (*value == ' ' || *value == '\\t')\n"
+     "            ++value;\n"
+     "         return value;\n"
+     "      }\n"
+     "   }\n"
+     "   return NULL;\n"
+     "}\n\n"
+     "static void net_http_resolve(void *data)\n",
+     ROMM_HTTP + ": a bounded response is owned by the handle"),
+    (HTTP_SOURCE,
+     "         response->buflen = response->len;\n"
+     "         response->data   = (char*)realloc(response->data, response->buflen);\n",
+     "         /* " + ROMM_HTTP + ": check the length before allocating the body. */\n"
+     "         if (state->response_limit && response->len > state->response_limit)\n"
+     "         {\n"
+     "            state->err = true;\n"
+     "            return -1;\n"
+     "         }\n"
+     "         response->buflen = response->len;\n"
+     "         response->data   = (char*)realloc(response->data, response->buflen);\n",
+     ROMM_HTTP + ": check the length before allocating"),
+    (HTTP_SOURCE,
+     "            string_list_append(response->headers, response->data, attr);\n",
+     "            /* " + ROMM_HTTP + ": cap the number of header fields. */\n"
+     "            if (state->response_limit && response->headers->size >= 128)\n"
+     "            {\n"
+     "               state->err = true;\n"
+     "               return -1;\n"
+     "            }\n"
+     "            string_list_append(response->headers, response->data, attr);\n",
+     ROMM_HTTP + ": cap the number of header fields"),
+    (HTTP_SOURCE,
+     "      if (response->pos >= response->buflen - 64)\n"
+     "      {\n"
+     "         response->buflen *= 2;\n",
+     "      if (response->pos >= response->buflen - 64)\n"
+     "      {\n"
+     "         /* " + ROMM_HTTP + ": keep header lines within the initial buffer. */\n"
+     "         if (state->response_limit)\n"
+     "         {\n"
+     "            state->err = true;\n"
+     "            return -1;\n"
+     "         }\n"
+     "         response->buflen *= 2;\n",
+     ROMM_HTTP + ": keep header lines within the initial buffer"),
+    (HTTP_SOURCE,
+     "      if (!net_http_receive_body(state, _len))\n",
+     "      /* " + ROMM_HTTP + ": limit buffered replies without Content-Length too. */\n"
+     "      if (!net_http_receive_body(state, _len)\n"
+     "            || (state->response_limit && response->pos > state->response_limit))\n",
+     ROMM_HTTP + ": limit buffered replies"),
+    (HTTP_SOURCE,
+     "   if (response->status >= 300 && response->status < 400)\n",
+     "   /* " + ROMM_HTTP + ": the caller validates each redirect before sending credentials. */\n"
+     "   if (!state->response_limit && response->status >= 300 && response->status < 400)\n",
+     ROMM_HTTP + ": the caller validates each redirect"),
+    (HTTP_SOURCE,
+     "   if (state->request.headers)\n      free(state->request.headers);\n   free(state);\n",
+     "   if (state->request.headers)\n      free(state->request.headers);\n"
+     "   /* " + ROMM_HTTP + ": release the bounded response with the request. */\n"
+     "   if (state->response_limit)\n"
+     "   {\n"
+     "      free(state->response.data);\n"
+     "      string_list_free(state->response.headers);\n"
+     "   }\n"
+     "   free(state);\n",
+     ROMM_HTTP + ": release the bounded response"),
+]
+
+SYNC_STATUS = "patches/series, 0145"
+SYNC_SOURCE = "tasks/task_cloudsync.c"
+EDITS += [
+    (SYNC_SOURCE,
+     "   retro_time_t start_time;\n",
+     "   retro_time_t start_time;\n"
+     "   retro_time_t last_title_update; /* " + SYNC_STATUS + ": live task details. */\n"
+     "   char activity[PATH_MAX_LENGTH];\n",
+     SYNC_STATUS + ": live task details"),
+    (SYNC_SOURCE,
+     "   RARCH_LOG(CSPFX \"Fetching %s.\\n\", key);\n",
+     "   RARCH_LOG(CSPFX \"Fetching %s.\\n\", key);\n"
+     "   /* " + SYNC_STATUS + ": report the latest file queued for download. */\n"
+     "   snprintf(sync_state->activity, sizeof(sync_state->activity), \"Downloading %s\", key);\n",
+     SYNC_STATUS + ": report the latest file queued for download"),
+    (SYNC_SOURCE,
+     "   RARCH_LOG(CSPFX \"Uploading \\\"%s\\\".\\n\", path);\n",
+     "   RARCH_LOG(CSPFX \"Uploading \\\"%s\\\".\\n\", path);\n"
+     "   /* " + SYNC_STATUS + ": report the latest file queued for upload. */\n"
+     "   snprintf(sync_state->activity, sizeof(sync_state->activity), \"Uploading %s\", path);\n",
+     SYNC_STATUS + ": report the latest file queued for upload"),
+    (SYNC_SOURCE,
+     "   if (count != 0)\n"
+     "\t   task_set_progress(task, (val * 100) / count);\n",
+     "   /* " + SYNC_STATUS + ": show compared entries and the latest transfer. */\n"
+     "   if (cpu_features_get_time_usec() - sync_state->last_title_update >= 500000)\n"
+     "   {\n"
+     "      char title[256];\n"
+     "      char *label;\n"
+     "      snprintf(title, sizeof(title), \"Cloud Sync %lu/%lu | %s\", val, count,\n"
+     "            sync_state->activity[0] ? sync_state->activity : \"Comparing files\");\n"
+     "      if ((label = strdup(title)))\n"
+     "         task_set_title(task, label);\n"
+     "      sync_state->last_title_update = cpu_features_get_time_usec();\n"
+     "   }\n"
+     "   if (count != 0)\n"
+     "\t   task_set_progress(task, (val * 100) / count);\n",
+     SYNC_STATUS + ": show compared entries and the latest transfer"),
+]
+
+ROMM = "patches/series, 0146"
+CONTENT_SOURCE = "tasks/task_content.c"
+EDITS += [
+    ("menu/menu_displaylist.c",
+     '            case RARCH_COMPRESSED_ARCHIVE:\n'
+     '               file_type = FILE_TYPE_CARCHIVE;\n'
+     '               break;\n',
+     '            case RARCH_COMPRESSED_ARCHIVE:\n'
+     '               /* ' + ROMM + ': archives open after the RomM download. */\n'
+     '               file_type = string_starts_with(path, "romm://")\n'
+     '                     ? (enum msg_file_type)type_default : FILE_TYPE_CARCHIVE;\n'
+     '               break;\n',
+     ROMM + ': archives open after the RomM download'),
+    ("menu/menu_displaylist.c",
+     '                     if (path_is_compressed_file(file_path))\n'
+     '                        file_type = FILE_TYPE_CARCHIVE;\n',
+     '                     /* ' + ROMM + ': a RomM entry is selected as a download. */\n'
+     '                     if (!string_starts_with(path, "romm://") && path_is_compressed_file(file_path))\n'
+     '                        file_type = FILE_TYPE_CARCHIVE;\n',
+     ROMM + ': a RomM entry is selected as a download'),
+    (VFS,
+     '#define RFILE_HINT_UNBUFFERED (1 << 8)\n',
+     '#include "ps5_romm.h" /* ' + ROMM + ': virtual RomM directories. */\n'
+     '#define PS5_ROMM_PATH(path) ((path) && string_starts_with(path, PS5_ROMM_PREFIX))\n'
+     '#define RFILE_HINT_UNBUFFERED (1 << 8)\n',
+     ROMM + ': virtual RomM directories'),
+    (VFS,
+     '   if (PS5_SMB_PATH(path)) /* ' + SMB + ' (stat): sizes past 2 GiB read as 2 GiB here */\n',
+     '   if (PS5_ROMM_PATH(path)) /* ' + ROMM + ': report the browser entry type. */\n'
+     '   {\n'
+     '      if (size)\n'
+     '         *size = 0;\n'
+     '      return ps5_romm_stat(path);\n'
+     '   }\n'
+     '   if (PS5_SMB_PATH(path)) /* ' + SMB + ' (stat): sizes past 2 GiB read as 2 GiB here */\n',
+     ROMM + ': report the browser entry type'),
+    (VFS,
+     "   void *smb; /* " + SMB + " (dir): src/ps5_smb_vfs.c's listing */\n",
+     "   void *smb; /* " + SMB + " (dir): src/ps5_smb_vfs.c's listing */\n"
+     "   void *romm; /* " + ROMM + ": the RomM listing. */\n",
+     ROMM + ": the RomM listing"),
+    (VFS,
+     '   if (PS5_SMB_PATH(name)) /* ' + SMB + ' (opendir) */\n',
+     '   if (PS5_ROMM_PATH(name)) /* ' + ROMM + ': load a collection. */\n'
+     '   {\n'
+     '      if (!(rdir->romm = ps5_romm_opendir(name)))\n'
+     '      {\n'
+     '         free(rdir->orig_path);\n'
+     '         free(rdir);\n'
+     '         return NULL;\n'
+     '      }\n'
+     '      return rdir;\n'
+     '   }\n'
+     '   if (PS5_SMB_PATH(name)) /* ' + SMB + ' (opendir) */\n',
+     ROMM + ': load a collection'),
+    (VFS,
+     '   if (rdir->smb) /* ' + SMB + ' (readdir) */\n',
+     '   if (rdir->romm) /* ' + ROMM + ': iterate the listing. */\n'
+     '      return ps5_romm_readdir(rdir->romm);\n'
+     '   if (rdir->smb) /* ' + SMB + ' (readdir) */\n',
+     ROMM + ': iterate the listing'),
+    (VFS,
+     '   if (rdir->smb) /* ' + SMB + ' (name) */\n',
+     '   if (rdir->romm) /* ' + ROMM + ': name the entry. */\n'
+     '      return ps5_romm_dirent_name(rdir->romm);\n'
+     '   if (rdir->smb) /* ' + SMB + ' (name) */\n',
+     ROMM + ': name the entry'),
+    (VFS,
+     '   if (rdir->smb) /* ' + SMB + ' (is_dir) */\n',
+     '   if (rdir->romm) /* ' + ROMM + ': distinguish folders. */\n'
+     '      return ps5_romm_dirent_is_dir(rdir->romm);\n'
+     '   if (rdir->smb) /* ' + SMB + ' (is_dir) */\n',
+     ROMM + ': distinguish folders'),
+    (VFS,
+     '   if (rdir->smb) /* ' + SMB + ' (closedir) */\n',
+     '   if (rdir->romm) /* ' + ROMM + ': release the listing. */\n'
+     '   {\n'
+     '      ps5_romm_closedir(rdir->romm);\n'
+     '      free(rdir->orig_path);\n'
+     '      free(rdir);\n'
+     '      return 0;\n'
+     '   }\n'
+     '   if (rdir->smb) /* ' + SMB + ' (closedir) */\n',
+     ROMM + ': release the listing'),
+    (CONTENT_SOURCE,
+     '#include "../verbosity.h"\n',
+     '#include "../verbosity.h"\n'
+     '#include "ps5_romm.h" /* ' + ROMM + ': temporary RomM downloads. */\n',
+     ROMM + ': temporary RomM downloads'),
+    (CONTENT_SOURCE,
+     "         if (filestream_delete(path) != 0)\n",
+     "         /* " + ROMM + ": remove the cache file and its private folder. */\n"
+     "         if (ps5_romm_is_cached(path) ? !ps5_romm_remove_cached(path) : filestream_delete(path) != 0)\n",
+     ROMM + ": remove the cache file and its private folder"),
+    (CONTENT_SOURCE,
+     "      /* Get content path */\n"
+     "      content_file_get_path(content, i, valid_exts,\n",
+     "      /* " + ROMM + ": download before the core or archive reader opens the path. */\n"
+     "      if (content->elems[i].data && string_starts_with(content->elems[i].data, PS5_ROMM_PREFIX))\n"
+     "      {\n"
+     "         char staged[PATH_MAX_LENGTH];\n"
+     "         char *local;\n"
+     "         if (!ps5_romm_stage(content->elems[i].data, staged, sizeof(staged)))\n"
+     "         {\n"
+     "            *err_string = strdup(\"RomM download failed. See retroarch.log.\");\n"
+     "            return false;\n"
+     "         }\n"
+     "         local = strdup(staged);\n"
+     "         if (!local || !content_file_list_append_temporary(p_content->content_list, staged))\n"
+     "         {\n"
+     "            free(local);\n"
+     "            ps5_romm_remove_cached(staged);\n"
+     "            *err_string = strdup(\"Could not retain the RomM download.\");\n"
+     "            return false;\n"
+     "         }\n"
+     "         free(content->elems[i].data);\n"
+     "         content->elems[i].data = local;\n"
+     "      }\n"
+     "      /* Get content path */\n"
+     "      content_file_get_path(content, i, valid_exts,\n",
+     ROMM + ": download before the core or archive reader"),
+]
+
 # A core slower than real time (patches/series, 0137): its frames are far apart on the clock,
 # but each call hands one over, so the clock's gap (0121) planned groups of calls that never
 # came; only their first pictures (t 0.25, 0.5) showed, never the real frame: a doubled image.

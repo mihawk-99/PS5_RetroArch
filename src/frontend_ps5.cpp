@@ -9,6 +9,7 @@ extern "C"
 #include <lists/file_list.h>
 #include <menu/menu_entries.h>
 }
+#include "ps5_romm.h"
 #include "ps5_smb.h"
 extern "C" int ps5_webui_settings_fold(const char *webui, const char *config);
 #include <cerrno>
@@ -270,6 +271,8 @@ int drives(void *data, bool content)
     char smb_path[PATH_MAX];
     if (ps5_smb_config_load(smb_config, &smb) && ps5_smb_root(&smb, smb_path, sizeof(smb_path)))
         add(Root{smb_path, "SMB"});
+    if (content && ps5_romm_configured())
+        add(Root{PS5_ROMM_ROOT, "RomM"});
     return 0;
 }
 } // namespace
