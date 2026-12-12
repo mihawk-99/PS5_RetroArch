@@ -5374,6 +5374,96 @@ EDITS += [
      'patches/series, 0143: the unlock sound is on unless the user turns it off'),
 ]
 
+# Cloud Sync must finish listing local folders before comparing manifests.
+EDITS += [
+    ("tasks/task_cloudsync.c",
+     " * Adds all the files within the given directory to the provided\n"
+     " * file list, with the exception of the ones that should be ignored\n"
+     " */\n"
+     "static void task_cloud_sync_manifest_append_dir(",
+     " * Adds the directory's files to the manifest, honoring the sync exclusions.\n"
+     " * Returns false if the directory could not be listed.\n"
+     " */\n"
+     "/* patches/series, 0144: propagate a failed directory listing. */\n"
+     "static bool task_cloud_sync_manifest_append_dir(",
+     "patches/series, 0144: propagate a failed directory listing"),
+    ("tasks/task_cloudsync.c",
+     "   strlcpy(dir_fullpath_slash, dir_fullpath, sizeof(dir_fullpath_slash));\n"
+     "   fill_pathname_slash(dir_fullpath_slash, sizeof(dir_fullpath_slash));\n"
+     "\n"
+     "   dir_list = dir_list_new(dir_fullpath_slash, NULL, false, true, true, true);\n"
+     "\n"
+     "   if (dir_list->size == 0)\n"
+     "   {\n"
+     "\t   string_list_free(dir_list);\n"
+     "\t   return;\n"
+     "   }\n",
+     "   if (string_is_empty(dir_fullpath))\n"
+     "   {\n"
+     "      RARCH_ERR(CSPFX \"No local directory configured for %s.\\n\", dir_name);\n"
+     "      return false;\n"
+     "   }\n"
+     "\n"
+     "   strlcpy(dir_fullpath_slash, dir_fullpath, sizeof(dir_fullpath_slash));\n"
+     "   fill_pathname_slash(dir_fullpath_slash, sizeof(dir_fullpath_slash));\n"
+     "\n"
+     "   /* patches/series, 0144: an unreadable directory is not an empty one. */\n"
+     "   dir_list = dir_list_new(dir_fullpath_slash, NULL, false, true, true, true);\n"
+     "   if (!dir_list)\n"
+     "   {\n"
+     "      RARCH_ERR(CSPFX \"Could not list local %s directory: %s\\n\",\n"
+     "            dir_name, dir_fullpath);\n"
+     "      return false;\n"
+     "   }\n"
+     "\n"
+     "   if (dir_list->size == 0)\n"
+     "   {\n"
+     "      string_list_free(dir_list);\n"
+     "      return true;\n"
+     "   }\n",
+     "patches/series, 0144: an unreadable directory is not an empty one"),
+    ("tasks/task_cloudsync.c",
+     "   string_list_free(dir_list);\n"
+     "}\n\n"
+     "/**\n"
+     " * task_cloud_sync_directory_map:",
+     "   string_list_free(dir_list);\n"
+     "   /* patches/series, 0144: the directory was read successfully. */\n"
+     "   return true;\n"
+     "}\n\n"
+     "/**\n"
+     " * task_cloud_sync_directory_map:",
+     "patches/series, 0144: the directory was read successfully"),
+    ("tasks/task_cloudsync.c",
+     "   for (i = 0; i < dirlist->size; i++)\n"
+     "      task_cloud_sync_manifest_append_dir(sync_state->current_manifest,\n"
+     "            (const char*)dirlist->elems[i].userdata, dirlist->elems[i].data);\n",
+     "   for (i = 0; i < dirlist->size; i++)\n"
+     "   {\n"
+     "      /* patches/series, 0144: never diff an incomplete local file list. */\n"
+     "      if (!task_cloud_sync_manifest_append_dir(sync_state->current_manifest,\n"
+     "               (const char*)dirlist->elems[i].userdata, dirlist->elems[i].data))\n"
+     "      {\n"
+     "         sync_state->failures = true;\n"
+     "         sync_state->phase = CLOUD_SYNC_PHASE_END;\n"
+     "         return;\n"
+     "      }\n"
+     "   }\n",
+     "patches/series, 0144: never diff an incomplete local file list"),
+]
+
+# The HTTP client can allocate exactly len bytes. Log the error body without
+# writing a terminator into its buffer or assuming the body is a C string.
+EDITS += [
+    ("network/cloud_sync/webdav.c",
+     '        data->data[data->len] = 0;\n'
+     '        RARCH_WARN("%s\\n", data->data);\n',
+     '        /* PS5 Cloud Sync: do not modify the HTTP response buffer. */\n'
+     '        int length = data->len > 1024 ? 1024 : (int)data->len;\n'
+     '        RARCH_WARN("%.*s\\n", length, (const char *)data->data);\n',
+     "PS5 Cloud Sync: do not modify the HTTP response buffer"),
+]
+
 # A core slower than real time (patches/series, 0137): its frames are far apart on the clock,
 # but each call hands one over, so the clock's gap (0121) planned groups of calls that never
 # came; only their first pictures (t 0.25, 0.5) showed, never the real frame: a doubled image.

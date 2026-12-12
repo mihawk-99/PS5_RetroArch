@@ -307,3 +307,6 @@
 0142  SMB: DOSBox Pure gets the local copy of a file from the share too (tasks/task_content.c). It asks for the VFS interface, which told RetroArch it reads through the VFS, and opens its content with fopen on this console: a DOS game's zip on the share was "Unable to open ZIP file: smb://..." (issue 76).
 
 0143  RetroAchievements: the achievement unlock sound is on by default (configuration.c: cheevos_unlock_sound_enable), now that assets/sounds/unlock.ogg ships; a config saved before, which could only hold "false", is turned on once (src/frontend_ps5.cpp, config/unlock-sound-default.done), as graphics widgets were.
+
+0144  Cloud Sync reports a failed local directory listing and ends the sync before comparing manifests. An empty readable directory is valid, while an unreadable directory used to crash the title while scanning saves or other sync folders.
+      The PS5 frontend creates /app0/thumbnails during startup so the default folder is ready for thumbnail sync.
